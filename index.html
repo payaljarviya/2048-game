@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>2048 — Payal Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:      #ffffff;
+  --bg2:     #f7f5ff;
+  --bg3:     #ede9fe;
+  --purple:  #7c3aed;
+  --purple2: #6d28d9;
+  --border:  rgba(124,58,237,.18);
+  --text:    #1f1235;
+  --muted:   #6b7280;
+  --grid-bg: #ede9fe;
+  --cell-bg: rgba(167,139,250,.18);
+  --radius:  12px;
+}
+
+html, body {
+  min-height: 100%;
+  background: var(--bg);
+  font-family: 'DM Sans', sans-serif;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 16px 32px;
+  gap: 0;
+}
+
+/* ── Header ─────────────────────────────────── */
+.header {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 36px;
+  color: var(--purple);
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.scores {
+  display: flex;
+  gap: 8px;
+}
+
+.score-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--bg2);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 8px 18px;
+  min-width: 80px;
+}
+.score-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+.score-val {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--purple);
+  line-height: 1.1;
+  transition: transform .15s;
+}
+.score-val.bump {
+  animation: scorebump .25s ease;
+}
+@keyframes scorebump {
+  0%   { transform: scale(1); }
+  50%  { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+/* ── Hint row ────────────────────────────────── */
+.hint-row {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.hint-row span { font-weight: 500; }
+
+.btn-new {
+  background: var(--purple);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 18px;
+  cursor: pointer;
+  transition: background .15s, transform .1s;
+  letter-spacing: .02em;
+}
+.btn-new:hover { background: var(--purple2); transform: translateY(-1px); }
+.btn-new:active { transform: translateY(0); }
+
+/* ── Grid wrapper ────────────────────────────── */
+.grid-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 1;
+  background: var(--grid-bg);
+  border-radius: 20px;
+  padding: 10px;
+  box-shadow: 0 0 0 1px var(--border), 0 16px 48px rgba(124,58,237,.13);
+}
+
+/* Empty cells */
+.grid-cells {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+}
+.cell {
+  background: var(--cell-bg);
+  border-radius: var(--radius);
+}
+
+/* Tile layer (absolutely positioned over empty cells) */
+.tile-layer {
+  position: absolute;
+  inset: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 10px;
+  pointer-events: none;
+}
+
+/* Individual tile */
+.tile {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  font-weight: 800;
+  transition: top .1s ease, left .1s ease;
+  will-change: top, left, transform;
+}
+
+.tile.new    { animation: tileappear .18s ease forwards; }
+.tile.merged { animation: tilepop    .18s ease forwards; }
+
+@keyframes tileappear {
+  from { transform: scale(0); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+@keyframes tilepop {
+  0%   { transform: scale(1);    }
+  40%  { transform: scale(1.18); }
+  100% { transform: scale(1);    }
+}
+
+/* Tile colours */
+.t2    { background:#ede9fe; color:#4c1d95; }
+.t4    { background:#ddd6fe; color:#4c1d95; }
+.t8    { background:#c4b5fd; color:#3b0764; }
+.t16   { background:#a78bfa; color:#fff; }
+.t32   { background:#8b5cf6; color:#fff; }
+.t64   { background:#7c3aed; color:#fff; }
+.t128  { background:#6d28d9; color:#fff; box-shadow: 0 0 20px rgba(124,58,237,.4); }
+.t256  { background:#5b21b6; color:#fff; box-shadow: 0 0 24px rgba(91,33,182,.5); }
+.t512  { background:#4c1d95; color:#fff; box-shadow: 0 0 28px rgba(76,29,149,.55); }
+.t1024 { background:#3b0764; color:#fff; box-shadow: 0 0 32px rgba(59,7,100,.6); font-size: .75em; }
+.t2048 { background: linear-gradient(135deg,#f59e0b,#ef4444); color:#fff;
+         box-shadow: 0 0 40px rgba(245,158,11,.7); animation: glow2048 1.5s infinite alternate; }
+.t4096 { background: linear-gradient(135deg,#ef4444,#7c3aed); color:#fff;
+         box-shadow: 0 0 40px rgba(239,68,68,.7); }
+@keyframes glow2048 {
+  from { box-shadow: 0 0 24px rgba(245,158,11,.5); }
+  to   { box-shadow: 0 0 48px rgba(245,158,11,.9); }
+}
+
+/* ── Overlay (win / game over) ───────────────── */
+.overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  backdrop-filter: blur(4px);
+  z-index: 100;
+  transition: opacity .25s;
+}
+.overlay.hidden { opacity: 0; pointer-events: none; }
+.overlay.win  { background: rgba(237,233,254,.9); }
+.overlay.lose { background: rgba(255,255,255,.88); }
+
+.ov-emoji { font-size: 52px; line-height: 1; }
+.ov-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 30px;
+  color: var(--text);
+}
+.ov-sub  { font-size: 15px; color: var(--muted); text-align: center; max-width: 220px; line-height: 1.5; }
+.ov-score { font-size: 40px; font-weight: 800; color: var(--purple); }
+
+.btn-ov {
+  margin-top: 4px;
+  padding: 12px 36px;
+  background: var(--purple);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s, transform .1s;
+}
+.btn-ov:hover { background: var(--purple2); transform: translateY(-1px); }
+.btn-ov:active { transform: translateY(0); }
+
+/* ── How-to bar ──────────────────────────────── */
+.howto {
+  margin-top: 14px;
+  width: 100%;
+  max-width: 440px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+  text-align: center;
+}
+.howto b { color: var(--purple); }
+
+/* mobile: hide kb hint, show swipe hint */
+.swipe-hint { display: none; }
+@media (pointer: coarse) {
+  .kb-hint    { display: none; }
+  .swipe-hint { display: block; }
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo">2048</div>
+  <div class="scores">
+    <div class="score-box">
+      <span class="score-label">Score</span>
+      <span class="score-val" id="scoreVal">0</span>
+    </div>
+    <div class="score-box">
+      <span class="score-label">Best</span>
+      <span class="score-val" id="bestVal">0</span>
+    </div>
+  </div>
+</div>
+
+<!-- Controls row -->
+<div class="hint-row">
+  <span>Merge tiles to reach <b style="color:var(--purple)">2048</b></span>
+  <button class="btn-new" id="newGameBtn">New Game</button>
+</div>
+
+<!-- Board -->
+<div class="grid-wrap" id="gridWrap">
+  <!-- Static empty cells (background) -->
+  <div class="grid-cells">
+    <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+    <div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div>
+  </div>
+  <!-- Tile layer -->
+  <div class="tile-layer" id="tileLayer"></div>
+
+  <!-- Win overlay -->
+  <div class="overlay win hidden" id="winOverlay">
+    <div class="ov-emoji">🏆</div>
+    <div class="ov-title">You reached 2048!</div>
+    <div class="ov-sub">Incredible! Keep going for a higher score.</div>
+    <button class="btn-ov" id="keepGoingBtn">Keep Going</button>
+    <button class="btn-ov" style="background:#a78bfa;margin-top:0" id="winNewBtn">New Game</button>
+  </div>
+
+  <!-- Game-over overlay -->
+  <div class="overlay lose hidden" id="loseOverlay">
+    <div class="ov-emoji">😵</div>
+    <div class="ov-title">Game Over</div>
+    <div class="ov-score" id="finalScore">0</div>
+    <div class="ov-sub" id="loseMsg">No moves left. Try again!</div>
+    <button class="btn-ov" id="loseNewBtn">Play Again</button>
+  </div>
+</div>
+
+<!-- Instructions -->
+<div class="howto">
+  <span class="kb-hint">Use <b>arrow keys</b> to slide tiles. Equal tiles merge!</span>
+  <span class="swipe-hint">Swipe to slide tiles. Equal tiles merge!</span>
+</div>
+
+<script>
+// ── Constants ─────────────────────────────────────────────────────────────────
+const SIZE   = 4;
+const TILE_COLORS = {
+  2:2, 4:4, 8:8, 16:16, 32:32, 64:64,
+  128:128, 256:256, 512:512, 1024:1024, 2048:2048, 4096:4096
+};
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let grid, score, best, won, over, nextId;
+best = parseInt(localStorage.getItem('2048_best') || '0');
+document.getElementById('bestVal').textContent = best;
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+function newGame() {
+  grid  = Array.from({length: SIZE}, () => Array(SIZE).fill(0));
+  score = 0;
+  won   = false;
+  over  = false;
+  nextId = 1;
+  document.getElementById('winOverlay').classList.add('hidden');
+  document.getElementById('loseOverlay').classList.add('hidden');
+  updateScoreUI();
+  addTile();
+  addTile();
+  renderAll();
+}
+
+// ── Tile helpers ──────────────────────────────────────────────────────────────
+function addTile() {
+  const empties = [];
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (!grid[r][c]) empties.push([r, c]);
+  if (!empties.length) return false;
+  const [r, c] = empties[Math.floor(Math.random() * empties.length)];
+  grid[r][c] = { v: Math.random() < 0.9 ? 2 : 4, id: nextId++, isNew: true };
+  return true;
+}
+
+function tileClass(v) {
+  const capped = Math.min(v, 4096);
+  return 't' + capped;
+}
+
+// ── Rendering ─────────────────────────────────────────────────────────────────
+function renderAll() {
+  const layer = document.getElementById('tileLayer');
+  // Compute cell size from the grid-cells div
+  const wrap  = document.getElementById('gridWrap');
+  const inner = wrap.querySelector('.grid-cells');
+  const rect  = inner.getBoundingClientRect();
+  const gap   = 10;
+  const cellW = (rect.width  - gap * (SIZE - 1)) / SIZE;
+  const cellH = (rect.height - gap * (SIZE - 1)) / SIZE;
+
+  // Remove old tiles
+  layer.innerHTML = '';
+
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = grid[r][c];
+      if (!cell) continue;
+      const top  = r * (cellH + gap);
+      const left = c * (cellW + gap);
+
+      const el = document.createElement('div');
+      el.className = 'tile ' + tileClass(cell.v);
+      if (cell.isNew)    el.classList.add('new');
+      if (cell.isMerged) el.classList.add('merged');
+      el.style.cssText = `
+        width:${cellW}px; height:${cellH}px;
+        top:${top}px; left:${left}px;
+        font-size:${cell.v >= 1024 ? Math.round(cellW * 0.28) : Math.round(cellW * 0.38)}px;
+      `;
+      el.textContent = cell.v;
+      el.dataset.id  = cell.id;
+      layer.appendChild(el);
+
+      // Reset flags
+      cell.isNew    = false;
+      cell.isMerged = false;
+    }
+  }
+}
+
+// ── Score UI ──────────────────────────────────────────────────────────────────
+function updateScoreUI(added) {
+  document.getElementById('scoreVal').textContent = score;
+  if (score > best) {
+    best = score;
+    localStorage.setItem('2048_best', best);
+    document.getElementById('bestVal').textContent = best;
+  }
+  if (added) {
+    const el = document.getElementById('scoreVal');
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  }
+}
+
+// ── Move logic ────────────────────────────────────────────────────────────────
+function slideRow(row) {
+  // Remove zeros
+  let tiles = row.filter(x => x);
+  let merged = false;
+  let added = 0;
+
+  for (let i = 0; i < tiles.length - 1; i++) {
+    if (tiles[i] && tiles[i + 1] && tiles[i].v === tiles[i + 1].v) {
+      const newV = tiles[i].v * 2;
+      added += newV;
+      tiles[i] = { v: newV, id: tiles[i].id, isMerged: true };
+      tiles.splice(i + 1, 1);
+      merged = true;
+    }
+  }
+
+  // Pad with zeros
+  while (tiles.length < SIZE) tiles.push(0);
+  return { row: tiles, added, merged };
+}
+
+function move(dir) {
+  if (over) return false;
+
+  // Rotate grid so we always slide left
+  let rotated = rotateGrid(grid, dir);
+  let moved = false;
+  let totalAdded = 0;
+
+  for (let r = 0; r < SIZE; r++) {
+    const { row, added, merged } = slideRow(rotated[r]);
+    if (JSON.stringify(rotated[r]) !== JSON.stringify(row)) moved = true;
+    rotated[r] = row;
+    totalAdded += added;
+  }
+
+  if (!moved) return false;
+
+  score += totalAdded;
+  grid = unrotateGrid(rotated, dir);
+  updateScoreUI(totalAdded > 0);
+  addTile();
+  renderAll();
+  checkWinLose();
+  return true;
+}
+
+// Rotation helpers: always transform so "move" becomes "slide left"
+function rotateGrid(g, dir) {
+  const n = SIZE;
+  let out = Array.from({length: n}, () => Array(n).fill(0));
+  if (dir === 'left') {
+    return g.map(r => [...r]);
+  } else if (dir === 'right') {
+    return g.map(r => [...r].reverse());
+  } else if (dir === 'up') {
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        out[r][c] = g[c][r];
+    return out;
+  } else { // down
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        out[r][c] = g[n - 1 - c][r];
+    return out;
+  }
+}
+
+function unrotateGrid(g, dir) {
+  const n = SIZE;
+  let out = Array.from({length: n}, () => Array(n).fill(0));
+  if (dir === 'left') {
+    return g.map(r => [...r]);
+  } else if (dir === 'right') {
+    return g.map(r => [...r].reverse());
+  } else if (dir === 'up') {
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        out[r][c] = g[c][r];
+    return out;
+  } else { // down
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        out[n - 1 - c][r] = g[r][c];
+    return out;
+  }
+}
+
+// ── Win / Lose ────────────────────────────────────────────────────────────────
+function checkWinLose() {
+  // Win
+  if (!won) {
+    outer: for (let r = 0; r < SIZE; r++)
+      for (let c = 0; c < SIZE; c++)
+        if (grid[r][c] && grid[r][c].v === 2048) {
+          won = true;
+          document.getElementById('winOverlay').classList.remove('hidden');
+          break outer;
+        }
+  }
+
+  // Lose: no empty cells and no adjacent equal tiles
+  let hasEmpty = false;
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (!grid[r][c]) { hasEmpty = true; break; }
+
+  if (!hasEmpty) {
+    let canMove = false;
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const v = grid[r][c] ? grid[r][c].v : 0;
+        if (c < SIZE - 1 && grid[r][c+1] && grid[r][c+1].v === v) canMove = true;
+        if (r < SIZE - 1 && grid[r+1][c] && grid[r+1][c].v === v) canMove = true;
+      }
+    }
+    if (!canMove) {
+      over = true;
+      document.getElementById('finalScore').textContent = score + ' pts';
+      document.getElementById('loseMsg').textContent =
+        score > best - score ? '🏆 New personal best!' : 'No moves left. You can do better!';
+      document.getElementById('loseOverlay').classList.remove('hidden');
+    }
+  }
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  const map = { ArrowLeft:'left', ArrowRight:'right', ArrowUp:'up', ArrowDown:'down',
+                a:'left', d:'right', w:'up', s:'down',
+                A:'left', D:'right', W:'up', S:'down' };
+  if (map[e.key]) { e.preventDefault(); move(map[e.key]); }
+});
+
+// Touch swipe
+let tx0, ty0;
+const board = document.getElementById('gridWrap');
+board.addEventListener('touchstart', e => {
+  tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY;
+}, { passive: true });
+board.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx0;
+  const dy = e.changedTouches[0].clientY - ty0;
+  if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+  if (Math.abs(dx) > Math.abs(dy))
+    move(dx > 0 ? 'right' : 'left');
+  else
+    move(dy > 0 ? 'down' : 'up');
+}, { passive: true });
+
+// Buttons
+document.getElementById('newGameBtn').addEventListener('click',   newGame);
+document.getElementById('loseNewBtn').addEventListener('click',   newGame);
+document.getElementById('winNewBtn').addEventListener('click',    newGame);
+document.getElementById('keepGoingBtn').addEventListener('click', () => {
+  document.getElementById('winOverlay').classList.add('hidden');
+});
+
+// Re-render on resize (cell sizes change)
+window.addEventListener('resize', () => renderAll());
+
+// Start!
+newGame();
+</script>
+</body>
+</html>
